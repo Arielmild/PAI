@@ -56,7 +56,7 @@ for j = 1:nD
     [~, projected] = project_plate(plate_points, orientation_deg, horizontal_displacement, D, focal_pixels, u0, v0);
     reference_images{j} = projected;
     center_u = u0 + focal_pixels * horizontal_displacement / D;
-    reference_data(j,:) = [D, orientation_deg, horizontal_displacement, center_u, measure_plate(projected)];
+    reference_data(j,:) = [D, orientation_deg, horizontal_displacement, center_u, PAI_E2_medir_placa(projected)];
     reference_visibility(j) = image_status(projected, image_width, image_height);
     k = 0;
     for displacement = displacement_list
@@ -66,14 +66,14 @@ for j = 1:nD
             [~, projected] = project_plate(plate_points, angle, displacement, D, focal_pixels, u0, v0);
             projections{j,k} = projected;
             center_u = u0 + focal_pixels * displacement / D;
-            sweep_data(row,:) = [D, angle, displacement, center_u, measure_plate(projected)];
+            sweep_data(row,:) = [D, angle, displacement, center_u, PAI_E2_medir_placa(projected)];
             sweep_visibility(row) = image_status(projected, image_width, image_height);
             extents(j,:) = max(extents(j,:), max(abs(projected-[center_u,v0]),[],1));
         end
     end
     for i = 1:numel(theta_list)
         [~, projected] = project_plate(plate_points, theta_list(i), 0, D, focal_pixels, u0, v0);
-        m = measure_plate(projected);
+        m = PAI_E2_medir_placa(projected);
         asymmetry_left(i,j) = m(2);
         asymmetry_right(i,j) = m(3);
         asymmetry_percent(i,j) = m(5);
@@ -159,14 +159,6 @@ function [scene_points,image_plane] = project_plate(points,angle,displacement,di
     assert(all(scene_points(:,3)>0),'Todos los vertices deben estar delante de la camara.');
     assert(abs(angle)<90,'Utiliza un giro entre -90 y 90 grados, sin incluir los extremos.');
     image_plane = [u0+fpx*scene_points(:,1)./scene_points(:,3), v0-fpx*scene_points(:,2)./scene_points(:,3)];
-end
-
-function m = measure_plate(p)
-    w = max(p(:,1))-min(p(:,1));
-    lh = abs(p(4,2)-p(1,2)); rh = abs(p(3,2)-p(2,2));
-    a = polyarea(p(:,1),p(:,2));
-    if w < 1e-8, w = 0; a = 0; end % Vista exactamente de canto.
-    m = [w,lh,rh,a,100*(rh-lh)/lh];
 end
 
 function status = image_status(p,W,H)

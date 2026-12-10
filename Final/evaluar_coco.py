@@ -1,0 +1,173 @@
+"""Compara las decisiones de Estrategia con etiquetas por fotografía."""
+
+import argparse
+import csv
+import json
+from collections import Counter
+from pathlib import Path, PurePosixPath
+
+
+DECISIONES = ("con patente", "sin patente", "indeterminada")
+
+
+def nombre_archivo(ruta):
+    return PurePosixPath(ruta.replace("\\", "/")).name
+
+
+def cargar_coco(rutas, categoria):
+    reales = {}
+    for ruta in rutas:
+        with ruta.open(encoding="utf-8-sig") as archivo:
+            coco = json.load(archivo)
+        categorias = {
+            c["id"] for c in coco["categories"] if c["name"].casefold() == categoria
+        }
+        if not categorias:
+            raise ValueError(f"{ruta.name} no incluye la categoría {categoria!r}.")
+
+        imagenes = {imagen["id"]: nombre_archivo(imagen["file_name"]) for imagen in coco["images"]}
+        if len(imagenes) != len(coco["images"]):
+            raise ValueError(f"Hay IDs de imagen repetidos en {ruta.name}.")
+
+        con_patente = set()
+        for anotacion in coco["annotations"]:
+            if anotacion["category_id"] in categorias:
+                identificador = anotacion["image_id"]
+                if identificador not in imagenes:
+                    raise ValueError(f"Anotación sin imagen válida en {ruta.name}: {identificador}")
+                con_patente.add(identificador)
+
+        for identificador, nombre in imagenes.items():
+            if nombre in reales:
+                raise ValueError(f"Nombre repetido en las anotaciones: {nombre}")
+            reales[nombre] = identificador in con_patente
+    return reales
+
+
+def cargar_predicciones(ruta):
+    predicciones = {}
+    with ruta.open(encoding="utf-8-sig", newline="") as archivo:
+        filas = csv.DictReader(archivo)
+        if not {"Archivo", "Decision"}.issubset(filas.fieldnames or []):
+            raise ValueError("El CSV debe contener las columnas Archivo y Decision.")
+        for fila in filas:
+            nombre = nombre_archivo(fila["Archivo"].strip())
+            decision = fila["Decision"].strip().casefold()
+            if decision not in DECISIONES:
+                raise ValueError(f"Decisión no reconocida para {nombre}: {decision!r}")
+            if nombre in predicciones:
+                raise ValueError(f"Predicción repetida para {nombre}")
+            predicciones[nombre] = decision
+    return predicciones
+
+
+def agregar_etiquetas_manuales(reales, rutas):
+    for ruta in rutas:
+        with ruta.open(encoding="utf-8-sig", newline="") as archivo:
+            filas = csv.DictReader(archivo)
+            if not {"archivo", "tiene_placa"}.issubset(filas.fieldnames or []):
+                raise ValueError(f"{ruta.name} debe contener las columnas archivo y tiene_placa.")
+            for fila in filas:
+                nombre = nombre_archivo(fila["archivo"].strip())
+                etiqueta = fila["tiene_placa"].strip()
+                if not etiqueta:
+                    continue
+                if not nombre or etiqueta not in {"0", "1"}:
+                    raise ValueError(f"Fila {filas.line_num} de {ruta.name}: se requiere archivo y etiqueta 0 o 1.")
+                tiene_placa = etiqueta == "1"
+                if nombre in reales and reales[nombre] != tiene_placa:
+                    raise ValueError(f"Las etiquetas discrepan para {nombre}.")
+                reales[nombre] = tiene_placa
+
+
+def mostrar_resultados(reales, predicciones, solo_coincidencias=False):
+    sin_anotaciones = predicciones.keys() - reales.keys()
+    sin_prediccion = reales.keys() - predicciones.keys()
+    if (sin_anotaciones or sin_prediccion) and not solo_coincidencias:
+        raise ValueError(
+            f"Hay {len(sin_anotaciones)} predicciones sin etiqueta "
+            f"y {len(sin_prediccion)} etiquetas sin predicción. "
+            f"Ejemplos: {sorted(sin_anotaciones)[:2] + sorted(sin_prediccion)[:2]}. "
+            "Usa --solo-coincidencias para evaluar el subconjunto anotado."
+        )
+
+    coincidencias = reales.keys() & predicciones.keys()
+    if not coincidencias:
+        raise ValueError("No hay imágenes con etiqueta y predicción en común.")
+    if solo_coincidencias:
+        print(f"Imágenes evaluadas: {len(coincidencias)} de {len(predicciones)} con salida en el CSV.")
+        print(f"Etiquetas sin predicción: {len(sin_prediccion)}.")
+        print(f"Imágenes con predicción pendientes de etiquetar: {len(sin_anotaciones)}.")
+        for nombre in sorted(sin_anotaciones)[:30]:
+            print(f"  {nombre}")
+        if len(sin_anotaciones) > 30:
+            print(f"  ... y {len(sin_anotaciones) - 30} más.")
+        print()
+
+    matriz = Counter((reales[nombre], predicciones[nombre]) for nombre in coincidencias)
+    vp, fn, ind_pos = (matriz[True, d] for d in DECISIONES)
+    fp, vn, ind_neg = (matriz[False, d] for d in DECISIONES)
+    decididas = vp + fn + fp + vn
+    total = len(coincidencias)
+
+    def fila(rotulo, valores):
+        print(f"{rotulo:<24}" + "".join(f"{valor:>17}" for valor in valores))
+
+    def razon(numerador, denominador):
+        return numerador / denominador if denominador else None
+
+    def porcentaje(valor):
+        return "N/D" if valor is None else f"{valor:.2%}".replace(".", ",")
+
+    fila("Según las etiquetas", (*DECISIONES, "total"))
+    fila("Con patente anotada", (vp, fn, ind_pos, vp + fn + ind_pos))
+    fila("Sin patente anotada", (fp, vn, ind_neg, fp + vn + ind_neg))
+    fila("Total", (vp + fp, fn + vn, ind_pos + ind_neg, total))
+
+    sensibilidad = razon(vp, vp + fn)
+    especificidad = razon(vn, vn + fp)
+    balanceada = (
+        (sensibilidad + especificidad) / 2
+        if sensibilidad is not None and especificidad is not None
+        else None
+    )
+    print("\nMétricas del punto 4")
+    for nombre, valor in (
+        ("Cobertura de decisión", razon(decididas, total)),
+        ("Exactitud entre las fotos con decisión", razon(vp + vn, decididas)),
+        ("Sensibilidad entre las fotos con decisión", sensibilidad),
+        ("Especificidad entre las fotos con decisión", especificidad),
+        ("Exactitud balanceada entre las fotos con decisión", balanceada),
+        ("Precisión de la alerta «sin patente»", razon(vn, vn + fn)),
+        ("Exactitud global", razon(vp + vn, total)),
+        ("Sensibilidad global", razon(vp, vp + fn + ind_pos)),
+        ("Especificidad global", razon(vn, vn + fp + ind_neg)),
+    ):
+        print(f"{nombre:<52} {porcentaje(valor):>8}")
+    print(
+        f"\nIndeterminadas: {ind_pos + ind_neg} ({ind_pos} con patente anotada, {ind_neg} sin anotación). "
+        "Se excluyen de las métricas entre fotos con decisión y cuentan "
+        "como no resueltas en las métricas globales."
+    )
+
+
+def main():
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("csv", type=Path, help="CSV con las columnas Archivo y Decision.")
+    cli.add_argument("coco", type=Path, nargs="+", help="Uno o varios JSON COCO.")
+    cli.add_argument("--categoria", default="license-plate", help="Nombre de la categoría COCO.")
+    cli.add_argument("--solo-coincidencias", action="store_true",
+                     help="Evalúa únicamente archivos presentes en el CSV y en las etiquetas.")
+    cli.add_argument("--etiquetas-manuales", type=Path, action="append", default=[],
+                     help="CSV adicional con archivo,tiene_placa (1 o 0). Se puede repetir.")
+    args = cli.parse_args()
+    try:
+        reales = cargar_coco(args.coco, args.categoria.strip().casefold())
+        agregar_etiquetas_manuales(reales, args.etiquetas_manuales)
+        mostrar_resultados(reales, cargar_predicciones(args.csv), args.solo_coincidencias)
+    except (OSError, ValueError, KeyError) as error:
+        cli.exit(2, f"Error de evaluación: {error}\n")
+
+
+if __name__ == "__main__":
+    main()
