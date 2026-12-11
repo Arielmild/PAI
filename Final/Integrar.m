@@ -21,7 +21,7 @@ if ischar(entrada) || isstring(entrada)
 
     archivos = [];
     for k = 1:numel(exts)
-        archivos = [archivos; dir(fullfile(carpeta, exts(k)))]; %#ok<AGROW>
+        archivos = [archivos; dir(fullfile(carpeta, exts(k)))];
     end
 
     resultados = cell(numel(archivos), 1);

@@ -1,11 +1,7 @@
 function [roiPlaca,bboxPlaca,info] = Segmentar(entrada,mostrar)
 % Segmenta el auto principal y propone la zona donde se montaría la patente.
 % entrada: ruta o matriz. Segmentar() busca el ejemplo en las carpetas locales.
-% bboxPlaca, bboxAuto y bboxCarroceria: [x y ancho alto], en píxeles
-% desde 1, como en E3/E4. Las máscaras están en la imagen original.
-% info.bboxCandidata contiene la caja que inicializa el contorno.
-% info.estado indica disponibilidad de regiones. info.referencia indica qué
-% componente las orientó. Los focos se devuelven como [x, y, alto aparente].
+% Los focos se devuelven como [x, y, alto aparente].
 if nargin < 1
     repo = fileparts(fileparts(mfilename('fullpath')));
     entrada = fullfile(repo,'Final','img','imagen_22.jpg');
@@ -133,7 +129,6 @@ end
 end
 
 function [b,semilla] = cajaVehiculo(J)
-% Cap. 4: Canny, cierre, relleno y componentes conexas. Se priorizan
 % regiones compactas cuyo contorno tiene respaldo en los bordes originales.
 [H,W] = size(J);
 [E,umbral] = edge(J,'Canny',[],1.2);

@@ -62,7 +62,11 @@ Si usas la estructura `img/Eval` del informe, indica la ruta a `Eval` en `carpet
 writetable(resultados, fullfile(carpeta, '..', 'resultados_Eval_actualizado.csv'));
 ```
 
-La [documentación técnica](Final/README.md) describe la segmentación, las características integradas y la regla de decisión.
+### Dataset de imágenes
+
+La etiqueta `pai-eval` identifica las fotografías de `Eval`. El acceso requiere permisos en el espacio de trabajo de Roboflow. [License plate Chile en Roboflow](https://app.roboflow.com/mildred-pn1yg/license-plate-chile-wrizw)
+
+Las conexiones con las entregas anteriores y las referencias están en [Final/README.md](Final/README.md).
 
 ### Datos de los ensayos de E3
 
