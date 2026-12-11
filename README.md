@@ -2,6 +2,8 @@
 
 Códigos correspondientes al **Proyecto de PAI 2026**.
 
+Consulta [cómo ejecutar el detector de la entrega final](#entrega-final).
+
 ## Entrega 2
 
 - **Problema 1:** `E2/pinhole_camera.m` y `E2/pinhole_camera_sin_sliders.m`
@@ -21,9 +23,50 @@ Códigos correspondientes al **Proyecto de PAI 2026**.
 
 ## Entrega final
 
-La [etapa de segmentación](Final/README.md) incluye la propuesta de la región de montaje, la muestra de carrocería y una verificación con anotaciones de E3.
+La función principal es [`Estrategia.m`](Final/Estrategia.m). Recibe una fotografía o una carpeta de fotografías y predice si el vehículo tiene placa patente. Requiere **MATLAB con Image Processing Toolbox**. Se probó en R2026a.
 
-Para reproducir los ensayos con fotos, copia las imágenes a `E3/img/` y los archivos `anotaciones.csv` y `anotaciones_p2.csv` a `E3/datos_reales/`. Usa los mismos nombres de archivo en las imágenes y en las anotaciones. Las fotos, las anotaciones y los resultados generados no se incluyen en el repositorio. Ejecuta cada función desde la carpeta de su entrega en MATLAB con Image Processing Toolbox (probado en R2026a).
+En MATLAB, selecciona como **Carpeta actual** la raíz del repositorio, donde están `Final/`, `E2/`, `E3/` y `E4/`. Agrega `Final` a la ruta desde la ventana de comandos de MATLAB.
+
+```matlab
+addpath('Final');
+```
+
+### Evaluar una fotografía
+
+Reemplaza la ruta de ejemplo por la de una foto del vehículo, preferentemente tomada de frente o por detrás.
+
+```matlab
+foto = 'C:\ruta\a\tu\foto.jpg';
+[decision, detalle] = Estrategia(foto);
+disp(decision);
+disp(detalle.motivo);
+```
+
+`decision` puede ser `con patente`, `sin patente` o `indeterminada`. `detalle` contiene el motivo, la evidencia de color y textura y las medidas obtenidas por `Integrar`.
+
+### Evaluar una carpeta de fotografías
+
+Indica la carpeta que contiene directamente las fotos. Se admiten archivos JPG, JPEG, PNG, BMP, TIF y TIFF.
+
+```matlab
+carpeta = 'C:\ruta\a\tu\carpeta';
+[decisiones, resultados] = Estrategia(carpeta);
+disp(resultados(:, {'Archivo', 'Decision', 'Motivo'}));
+```
+
+`resultados` contiene una fila por imagen y el vector `decisiones` sigue el mismo orden. Si falla la lectura o el procesamiento de una imagen, la fila queda como `indeterminada` y la columna `Error` registra el mensaje.
+
+Si usas la estructura `img/Eval` del informe, indica la ruta a `Eval` en `carpeta`. Guarda las predicciones junto a las anotaciones en `img`.
+
+```matlab
+writetable(resultados, fullfile(carpeta, '..', 'resultados_Eval_actualizado.csv'));
+```
+
+La [documentación técnica](Final/README.md) describe la segmentación, las características integradas y la regla de decisión.
+
+### Datos de los ensayos de E3
+
+Para reproducir esos ensayos, copia las imágenes a `E3/img/` y los archivos `anotaciones.csv` y `anotaciones_p2.csv` a `E3/datos_reales/`. Usa los mismos nombres de archivo en las imágenes y en las anotaciones. Las fotos, las anotaciones y los resultados generados se guardan por separado.
 
 ## Referencias
 

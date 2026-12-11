@@ -97,7 +97,7 @@ def mostrar_resultados(reales, predicciones, solo_coincidencias=False):
     if solo_coincidencias:
         print(f"Imágenes evaluadas: {len(coincidencias)} de {len(predicciones)} con salida en el CSV.")
         print(f"Etiquetas sin predicción: {len(sin_prediccion)}.")
-        print(f"Imágenes con predicción pendientes de etiquetar: {len(sin_anotaciones)}.")
+        print(f"Imágenes con predicción sin etiqueta para esta matriz: {len(sin_anotaciones)}.")
         for nombre in sorted(sin_anotaciones)[:30]:
             print(f"  {nombre}")
         if len(sin_anotaciones) > 30:
@@ -153,8 +153,8 @@ def mostrar_resultados(reales, predicciones, solo_coincidencias=False):
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("csv", type=Path, help="CSV con las columnas Archivo y Decision.")
-    cli.add_argument("coco", type=Path, nargs="+", help="Uno o varios JSON COCO.")
+    cli.add_argument("entrada", type=Path, help="Carpeta de Eval o CSV con Archivo y Decision.")
+    cli.add_argument("coco", type=Path, nargs="*", help="JSON COCO al indicar un CSV explícito.")
     cli.add_argument("--categoria", default="license-plate", help="Nombre de la categoría COCO.")
     cli.add_argument("--solo-coincidencias", action="store_true",
                      help="Evalúa únicamente archivos presentes en el CSV y en las etiquetas.")
@@ -162,9 +162,31 @@ def main():
                      help="CSV adicional con archivo,tiene_placa (1 o 0). Se puede repetir.")
     args = cli.parse_args()
     try:
+        if args.entrada.is_dir():
+            if args.coco:
+                cli.error("Indica solo la carpeta, o bien un CSV seguido de sus JSON COCO.")
+            carpeta = args.entrada
+            predicciones = cargar_predicciones(carpeta / "resultados_Eval_actualizado.csv")
+            archivos_coco = sorted(p for p in carpeta.glob("*.coco.json") if p.is_file())
+            if not archivos_coco:
+                raise ValueError(f"No se encontraron archivos *.coco.json en {carpeta}.")
+            reales = cargar_coco(archivos_coco, args.categoria.strip().casefold())
+            manuales = carpeta / "etiquetas_nuevas_Eval.csv"
+            rutas_manuales = ([manuales] if manuales.is_file() else []) + args.etiquetas_manuales
+            agregar_etiquetas_manuales(reales, rutas_manuales)
+            print("Predicciones: resultados_Eval_actualizado.csv")
+            print("Anotaciones COCO: " + ", ".join(p.name for p in archivos_coco))
+            if rutas_manuales:
+                print("Etiquetas manuales: " + ", ".join(p.name for p in rutas_manuales))
+            print("\nMatriz de confusión\n")
+            mostrar_resultados(reales, predicciones, solo_coincidencias=True)
+            return
+
+        if not args.coco:
+            cli.error("Con un CSV explícito debes indicar al menos un JSON COCO.")
         reales = cargar_coco(args.coco, args.categoria.strip().casefold())
         agregar_etiquetas_manuales(reales, args.etiquetas_manuales)
-        mostrar_resultados(reales, cargar_predicciones(args.csv), args.solo_coincidencias)
+        mostrar_resultados(reales, cargar_predicciones(args.entrada), args.solo_coincidencias)
     except (OSError, ValueError, KeyError) as error:
         cli.exit(2, f"Error de evaluación: {error}\n")
 

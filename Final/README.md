@@ -1,5 +1,7 @@
 # Segmentación y región de montaje
 
+La función de entrada de la entrega final es `Estrategia`. Consulta [cómo ejecutarla con una foto o una carpeta](../README.md#entrega-final).
+
 `Segmentar` estima el contorno del vehículo principal en una foto y entrega una región de montaje y una muestra cercana de carrocería. La misma función se usa en fotos con y sin patente. Se supone que el vehículo principal está aproximadamente centrado y que se ve parte del panel delantero o trasero.
 
 ## Ejecutar
@@ -35,17 +37,7 @@ end
 
 ## Estrategia de detección
 
-`Estrategia` usa la salida de `Integrar` y devuelve una decisión y sus evidencias.
-
-```matlab
-[decision, detalle] = Estrategia(I);
-```
-
-Si la entrada es una carpeta, la segunda salida es una tabla con una fila por imagen y la primera contiene las decisiones en ese mismo orden. Los errores de lectura o procesamiento quedan en la columna `Error`.
-
-```matlab
-[decisiones, resultados] = Estrategia(carpeta);
-```
+`Estrategia` llama a `Integrar` para obtener la región de montaje y las medidas geométricas, de color y de textura que usa la decisión.
 
 | Paso | Decisión implementada | Procedencia |
 | --- | --- | --- |
